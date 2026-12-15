@@ -247,9 +247,27 @@ jobs:
         if: ${{ inputs.enable_youpip }}
         run: git clone --quiet --depth=1 https://github.com/PoomSmart/YouPiP.git
 
+      - name: Get YTUHD patch
+        if: ${{ inputs.enable_ytuhd }}
+        uses: actions/checkout@v6
+        with:
+          path: _ytplusm
+          sparse-checkout: patches
+          sparse-checkout-cone-mode: false
+
       - name: Clone YTUHD
         if: ${{ inputs.enable_ytuhd }}
-        run: git clone --quiet --depth=1 https://github.com/Tonwalter888/YTUHD.git
+        run: |
+          git clone --quiet --depth=1 https://github.com/Tonwalter888/YTUHD.git
+          # Fix for YouTube Plus 6.0.1+ and YouTube 21.50+, see patches/ytuhd-youtube-21.50.patch
+          p="$GITHUB_WORKSPACE/_ytplusm/patches/ytuhd-youtube-21.50.patch"
+          if git -C YTUHD apply --check "$p" 2>/dev/null; then
+            git -C YTUHD apply "$p"
+            echo "::notice::YTUHD patched (SABR override removed, YouTube 21.50 stream filter guarded)"
+          else
+            echo "::warning::YTUHD patch does not apply any more (YTUHD changed upstream?), building unpatched YTUHD"
+          fi
+          rm -rf "$GITHUB_WORKSPACE/_ytplusm"
 
       - name: Clone Return-YouTube-Dislikes
         if: ${{ inputs.enable_ryd }}

@@ -1,0 +1,48 @@
+YTUHD fix for YouTube Plus 6.0.1+ and YouTube 21.50+ (applied by _build_tweaks.yml after cloning Tonwalter888/YTUHD).
+
+1. Drop the iosPlayerClientSharedConfigDisableServerDrivenAbr override. Forcing client-side ABR
+   breaks playback with YouTube Plus (YTLite) 6.0.1 and newer as soon as YTUHD's SW VP9/AV1 option is on
+   ("Something went wrong. Tap to retry").
+2. YouTube 21.50 removed YTIHamplayerStreamFilter (and enableVideoCodecSplicing). hookFormatsBase()
+   called config.streamFilter unconditionally, the exception stopped the player (black video, endless loading).
+   Guard it with respondsToSelector: so older YouTube versions keep the 2K/4K stream filter.
+
+Tested 2026-12-15 on iPad (A16, iOS 27.2.1) with YouTube 21.47.6 and 21.50.4, YouTube Plus 6.0.2.
+
+diff --git a/Filter.x b/Filter.x
+index 64bab67..54e1e05 100644
+--- a/Filter.x
++++ b/Filter.x
+@@ -18,7 +18,6 @@ NSArray <MLFormat *> *filteredAlot(NSArray <MLFormat *> *sth) {
+ }
+ 
+ %hook YTHotConfig
+-- (BOOL)iosPlayerClientSharedConfigDisableServerDrivenAbr { return YES; }
+ - (BOOL)iosPlayerClientSharedConfigPostponeCabrPreferredFormatFiltering { return YES; }
+ %end
+ 
+diff --git a/Tweak.xm b/Tweak.xm
+index 7c592e3..0b5746f 100644
+--- a/Tweak.xm
++++ b/Tweak.xm
+@@ -23,8 +23,11 @@ static void hookFormatsBase(YTIHamplayerConfig *config) {
+         config.videoAbrConfig.preferSoftwareHdrOverHardwareSdr = YES; // Removed in YouTube 19.22.3
+     if ([config respondsToSelector:@selector(setDisableResolveOverlappingQualitiesByCodec:)])
+         config.disableResolveOverlappingQualitiesByCodec = NO;
++    // YouTube 21.50+ removed YTIHamplayerStreamFilter (SW AV1/VP9 limits moved into HAMDefaultABRPolicyConfig)
++    if (![config respondsToSelector:@selector(streamFilter)]) return;
+     YTIHamplayerStreamFilter *filter = config.streamFilter;
+-    filter.enableVideoCodecSplicing = YES;
++    if ([filter respondsToSelector:@selector(setEnableVideoCodecSplicing:)])
++        filter.enableVideoCodecSplicing = YES;
+     filter.av1.maxArea = MAX_PIXELS;
+     filter.av1.maxFps = MAX_FPS;
+     filter.vp9.maxArea = MAX_PIXELS;
+@@ -142,7 +145,6 @@ static void hookFormatsBase(YTIHamplayerConfig *config) {
+ %end
+ 
+ %hook YTHotConfig
+-- (BOOL)iosPlayerClientSharedConfigDisableServerDrivenAbr { return YES; }
+ - (BOOL)iosPlayerClientSharedConfigPostponeCabrPreferredFormatFiltering { return YES; }
+ - (BOOL)iosPlayerClientSharedConfigHamplayerPrepareVideoDecoderForAvsbdl { return YES; }
+ - (BOOL)iosPlayerClientSharedConfigHamplayerAlwaysEnqueueDecodedSampleBuffersToAvsbdl { return YES; }
