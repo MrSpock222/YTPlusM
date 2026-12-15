@@ -28,6 +28,7 @@ static BOOL XEnabled(NSString *key) {
 
 @interface YTRightNavigationButtons : UIView
 @property (nonatomic, readonly) UIButton *searchButton;
+- (NSArray *)visibleButtons;
 @end
 
 @interface YTInnerTubeCollectionViewController : UIViewController
@@ -39,19 +40,33 @@ static BOOL XEnabled(NSString *key) {
 
 // ---- Search button --------------------------------------------------------
 
+// Some pages (the You tab) already show YouTube's own search button as a server-driven
+// button. Both carry the same localized label, so a match means: do not add a second one.
+static BOOL XHasOtherSearch(NSArray *buttons, UIButton *search) {
+    NSString *label = search.accessibilityLabel;
+    if (!label.length) return NO;
+    for (UIView *b in buttons)
+        if (b != search && [b.accessibilityLabel isEqualToString:label]) return YES;
+    return NO;
+}
+
 %hook YTRightNavigationButtons
 - (NSArray *)visibleButtons {
     NSArray *buttons = %orig;
     UIButton *search = self.searchButton;
-    if (!XEnabled(@"YTXSearchButton") || !search || [buttons containsObject:search]) return buttons;
+    if (!XEnabled(@"YTXSearchButton") || !search || [buttons containsObject:search] || XHasOtherSearch(buttons, search)) return buttons;
     search.hidden = NO;
-    XLog(@"search button added (%lu other buttons)", (unsigned long)buttons.count);
+#ifdef YTX_DEBUG
+    NSMutableString *desc = [NSMutableString string];
+    for (UIView *b in buttons) [desc appendFormat:@" [%@]", b.accessibilityLabel];
+    XLog(@"search button added, others:%@", desc);
+#endif
     return [@[search] arrayByAddingObjectsFromArray:buttons];
 }
 - (void)layoutSubviews {
     %orig;
     UIButton *search = self.searchButton;
-    if (XEnabled(@"YTXSearchButton") && search.hidden) search.hidden = NO;
+    if (XEnabled(@"YTXSearchButton") && search.hidden && [[self visibleButtons] containsObject:search]) search.hidden = NO;
 }
 %end
 

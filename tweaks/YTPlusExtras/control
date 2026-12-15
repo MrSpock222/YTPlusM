@@ -1,6 +1,6 @@
 Package: com.mrspock222.ytplusextras
 Name: YTPlusExtras
-Version: 0.1.0
+Version: 0.1.1
 Architecture: iphoneos-arm
 Description: Search button back in the top bar, Shorts hidden in the watch history.
 Maintainer: MrSpock222
