@@ -139,11 +139,18 @@ jobs:
           fi
           
       - name: Install Dependencies
+        if: ${{ runner.environment != 'self-hosted' }}
         run: brew install make ldid dpkg
 
       - name: Set PATH environment variable
         run: |
-          echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
+          if [ "${{ runner.environment }}" = "self-hosted" ]; then
+            # own Intel Mac: tools from MacPorts (gmake as make, ldid, dpkg)
+            echo "/opt/local/bin" >> $GITHUB_PATH
+            echo "/opt/local/ci-gnubin" >> $GITHUB_PATH
+          else
+            echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
+          fi
           echo "THEOS=${{ github.workspace }}/theos" >> $GITHUB_ENV
 
       - name: Cache Theos
