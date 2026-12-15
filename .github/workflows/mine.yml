@@ -7,16 +7,17 @@ name: Create MaxTube app with MY YouTube Plus
 # Neue Version hochladen:
 #   gh release upload my-ytplus /pfad/zur.deb#ytplus_mine.deb --clobber -R MrSpock222/YTPlusM
 #
-# Runner: "eigene Server" = self-hosted Runner mit Label "ytplusm" (Linux),
-# nur wenn der Repo-Besitzer per Knopfdruck startet und keine Tweaks gewaehlt
-# sind, die mit Theos kompiliert werden muessen. Sonst GitHub macOS.
+# Runner: "eigene Server" = IPA wird auf self-hosted Runnern (Label "ytplusm",
+# Linux) gebaut, nur wenn der Repo-Besitzer per Knopfdruck startet. Tweaks, die
+# mit Theos kompiliert werden muessen, baut vorher ein Job auf GitHub macOS;
+# deren .debs werden dann auf dem eigenen Server uebernommen.
 # Nur workflow_dispatch: Pull Requests starten diesen Workflow nie.
 
 on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "Runner: eigene Server (Linux) oder GitHub macOS (Theos-Tweaks laufen immer auf macOS)"
+        description: "Runner fuer das IPA-Bauen: eigene Server (Linux) oder GitHub macOS (Theos-Tweaks kompiliert immer GitHub macOS)"
         type: choice
         options:
           - eigene Server
@@ -177,7 +178,7 @@ permissions:
 jobs:
   build-tweaks:
     name: Build Tweaks (GitHub macOS)
-    if: ${{ !(inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && !(inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)) }}
+    if: ${{ (!(inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) || (inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)) }}
     uses: ./.github/workflows/_build_tweaks.yml
     with:
       enable_youpip: ${{ inputs.enable_youpip }}
@@ -205,8 +206,8 @@ jobs:
   package:
     name: Package IPA (my YouTube Plus)
     needs: build-tweaks
-    if: ${{ always() && (needs.build-tweaks.result == 'success' || (needs.build-tweaks.result == 'skipped' && (inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && !(inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)))) }}
-    runs-on: ${{ (inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && !(inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)) && fromJSON('["self-hosted","Linux","ytplusm"]') || 'macos-latest' }}
+    if: ${{ always() && (needs.build-tweaks.result == 'success' || (needs.build-tweaks.result == 'skipped' && (inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner))) }}
+    runs-on: ${{ (inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) && fromJSON('["self-hosted","Linux","ytplusm"]') || 'macos-latest' }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -221,7 +222,7 @@ jobs:
         run: |
           echo "::notice::Runner: $RUNNER_NAME ($RUNNER_OS, $RUNNER_ENVIRONMENT)"
 
-      - name: Download built debs (macOS build)
+      - name: Download built debs (from GitHub macOS build)
         if: ${{ needs.build-tweaks.result == 'success' }}
         uses: actions/download-artifact@v8
         with:
