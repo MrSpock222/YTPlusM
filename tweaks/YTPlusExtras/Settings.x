@@ -1,5 +1,5 @@
 // Settings section "YTPlusExtras" in YouTube's settings: one switch per feature.
-// With YouGroupSettings it appears under "Tweaks", otherwise in the main settings list.
+// With YouGroupSettings it appears under "Tweaks" (also with MaxTubeSections), otherwise in the main settings list.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
@@ -79,8 +79,8 @@ static BOOL XHasGroupSettings(void) { return class_getClassMethod(objc_getClass(
         settingItemId:0]];
 
     YTSettingsViewController *controller = [self valueForKey:@"_settingsViewControllerDelegate"];
-    YTIIcon *icon = nil;
-    if (!XHasGroupSettings()) { icon = [%c(YTIIcon) new]; icon.iconType = 44; } // YT_SETTINGS
+    YTIIcon *icon = [%c(YTIIcon) new];
+    icon.iconType = 530; // YT_TUNE
     [controller setSectionItems:items forCategory:XSection title:@"YTPlusExtras" icon:icon titleDescription:nil headerHidden:NO];
 }
 
@@ -90,12 +90,23 @@ static BOOL XHasGroupSettings(void) { return class_getClassMethod(objc_getClass(
 }
 %end
 
+// YouGroupSettings shows the categories of +[YTSettingsGroupData tweaks] under "Tweaks".
+// MaxTubeSections hooks that method and returns a new copy on every call, so the category
+// is added to whatever the method returns, every time.
+%group XGroupSettings
+%hook YTSettingsGroupData
++ (NSMutableArray <NSNumber *> *)tweaks {
+    NSMutableArray *tweaks = %orig;
+    if ([tweaks isKindOfClass:[NSMutableArray class]] && ![tweaks containsObject:@(XSection)]) [tweaks addObject:@(XSection)];
+    return tweaks;
+}
+%end
+%end
+
 %ctor {
     %init;
-    // YouGroupSettings (if injected) collects tweak sections under "Tweaks"; register after all dylibs are loaded.
+    // +tweaks is added by YouGroupSettings; hook it once all dylibs are loaded.
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!XHasGroupSettings()) return;
-        NSMutableArray *tweaks = [%c(YTSettingsGroupData) tweaks];
-        if (![tweaks containsObject:@(XSection)]) [tweaks addObject:@(XSection)];
+        if (XHasGroupSettings()) %init(XGroupSettings);
     });
 }
