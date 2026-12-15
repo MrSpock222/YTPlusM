@@ -6,29 +6,33 @@ name: Create MaxTube app with MY YouTube Plus
 # Neue Version hochladen:
 #   gh release upload my-ytplus /pfad/zur.deb#ytplus_mine.deb --clobber -R MrSpock222/YTPlusM
 #
-# Standard: IPA wird auf self-hosted Runnern (Label "ytplusm", Linux) gebaut,
-# nur wenn der Repo-Besitzer per Knopfdruck startet. Schalter only_github:
-# alles auf GitHub macOS. Tweaks, die
-# mit Theos kompiliert werden muessen, baut vorher ein Job auf GitHub macOS;
-# deren .debs werden dann auf dem eigenen Server uebernommen.
-# Schalter use_my_mac: Theos-Tweaks statt auf GitHub macOS auf dem eigenen Mac
-# (self-hosted Runner, Label "ytplusm-mac") bauen; nur fuer den Repo-Besitzer.
+# Runner frei kombinierbar (nur der Repo-Besitzer bekommt eigene Runner,
+# alle anderen laufen immer auf GitHub macOS):
+#   tweaks_on: Theos-Tweaks auf "GitHub Mac" oder "mein Mac" (Label ytplusm-mac)
+#   ipa_on:    IPA auf "meine Server" (Linux, Label ytplusm), "GitHub Mac"
+#              oder "mein Mac"
+# Ohne Theos-Tweaks und mit eigenem IPA-Runner entfaellt der Tweak-Job.
 # Nur workflow_dispatch: Pull Requests starten diesen Workflow nie.
 
 on:
   workflow_dispatch:
     inputs:
-      only_github:
-        description: "Nur GitHub-Runner (alles auf GitHub macOS, nichts auf meinen Servern/meinem Mac)"
-        type: boolean
-        required: true
-        default: false
+      tweaks_on:
+        description: "Theos-Tweaks bauen auf"
+        type: choice
+        options:
+          - GitHub Mac
+          - mein Mac
+        default: GitHub Mac
 
-      use_my_mac:
-        description: "Theos-Tweaks auf MEINEM Mac bauen (statt GitHub macOS)"
-        type: boolean
-        required: true
-        default: false
+      ipa_on:
+        description: "IPA bauen auf"
+        type: choice
+        options:
+          - meine Server
+          - GitHub Mac
+          - mein Mac
+        default: meine Server
 
       enable_youpip:
         description: "Integrate YouPiP"
@@ -178,7 +182,7 @@ permissions:
 jobs:
   build-tweaks:
     name: Build Tweaks (GitHub macOS)
-    if: ${{ (!(!inputs.only_github && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) || (inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)) }}
+    if: ${{ ((inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute) || !((inputs.ipa_on == 'meine Server' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) || (inputs.ipa_on == 'mein Mac' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)))) }}
     uses: ./.github/workflows/_build_tweaks.yml
     with:
       enable_youpip: ${{ inputs.enable_youpip }}
@@ -202,13 +206,13 @@ jobs:
       enable_ytlocalqueue: ${{ inputs.enable_ytlocalqueue }}
       enable_ytgifbar: ${{ inputs.enable_ytgifbar }}
       tweak_version: ""
-      runs_on: ${{ (inputs.use_my_mac && !inputs.only_github && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) && '["self-hosted","macOS","ytplusm-mac"]' || '"macos-latest"' }}
+      runs_on: ${{ (inputs.tweaks_on == 'mein Mac' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) && '["self-hosted","macOS","ytplusm-mac"]' || '"macos-latest"' }}
 
   package:
     name: Package IPA (my YouTube Plus)
     needs: build-tweaks
-    if: ${{ always() && (needs.build-tweaks.result == 'success' || (needs.build-tweaks.result == 'skipped' && (!inputs.only_github && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner))) }}
-    runs-on: ${{ (!inputs.only_github && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) && fromJSON('["self-hosted","Linux","ytplusm"]') || 'macos-latest' }}
+    if: ${{ always() && (needs.build-tweaks.result == 'success' || (needs.build-tweaks.result == 'skipped' && ((inputs.ipa_on == 'meine Server' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) || (inputs.ipa_on == 'mein Mac' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner))))) }}
+    runs-on: ${{ (inputs.ipa_on == 'meine Server' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) && fromJSON('["self-hosted","Linux","ytplusm"]') || ((inputs.ipa_on == 'mein Mac' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) && fromJSON('["self-hosted","macOS","ytplusm-mac"]') || 'macos-latest') }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -230,7 +234,7 @@ jobs:
           name: built-debs
           path: ${{ github.workspace }}
 
-      - name: Download prebuilt tweaks (own server)
+      - name: Download prebuilt tweaks (own runner)
         if: ${{ needs.build-tweaks.result == 'skipped' }}
         run: |
           wget "https://files.catbox.moe/qqhvsg.deb" --no-verbose -O maxtubesections.deb
@@ -245,7 +249,7 @@ jobs:
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: only_github,bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_ytgifbar,use_my_mac
+          exclude_inputs: tweaks_on,ipa_on,bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_ytgifbar
 
       - name: Get my YouTube Plus .deb
         env:
@@ -284,8 +288,14 @@ jobs:
 
       - name: Install cyan
         run: |
-          pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          if command -v pipx >/dev/null; then
+            pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          else
+            python3 -m venv "$RUNNER_TEMP/cyan-venv"
+            "$RUNNER_TEMP/cyan-venv/bin/pip" install -q https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+            echo "$RUNNER_TEMP/cyan-venv/bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Inject tweaks into IPA
         run: |
@@ -294,7 +304,7 @@ jobs:
             [ -e "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
           done
           echo "Injecting: $tweaks"
-          "$HOME/.local/bin/cyan" -i youtube.ipa -o "MaxTubeMine_${{ env.YT_VERSION }}_${{ env.TWEAK_VERSION }}.ipa" -uwef $tweaks -n "${{ inputs.display_name }}" -b "${{ inputs.bundle_id }}"
+          cyan -i youtube.ipa -o "MaxTubeMine_${{ env.YT_VERSION }}_${{ env.TWEAK_VERSION }}.ipa" -uwef $tweaks -n "${{ inputs.display_name }}" -b "${{ inputs.bundle_id }}"
 
       - name: Prepare Release Notes
         run: |
@@ -314,7 +324,7 @@ jobs:
         run: |
           echo "::notice::Build completed! Release available at: https://github.com/${{ github.repository }}/releases"
 
-      - name: Clean workspace (own server)
+      - name: Clean workspace (own runner)
         if: ${{ always() && runner.environment == 'self-hosted' }}
         run: |
           find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
