@@ -1,7 +1,8 @@
 // YTPlusExtras: small fixes for YouTube 21.50 with YouTube Plus
 //  - Search: YouTube 21.50 hides the search button in the top bar on Home; show it again.
-//  - Shorts in History: remove the Shorts shelves and Shorts entries from the watch history.
-// Settings (NSUserDefaults, default on): YTXSearchButton, YTXHideHistoryShorts
+//  - Shorts in History: watched Shorts are not added to the watch history any more, and
+//    Shorts shelves already in the history are hidden.
+// Settings (NSUserDefaults): YTXSearchButton, YTXHideHistoryShorts (default on), YTXShortsPingBlock (0/1/2, default 1)
 #import <UIKit/UIKit.h>
 
 #ifdef YTX_DEBUG
@@ -102,3 +103,42 @@ static NSArray *XFilterHistory(NSArray *sections) {
     %orig(XFilterHistory(array));
 }
 %end
+
+
+// ---- Shorts not added to the watch history --------------------------------
+// YouTube adds a video to the watch history when the client sends its "playback" ping
+// (/api/stats/playback). Every ping of a Short carries el=shortspage, so dropping that one
+// ping keeps Shorts out of the history (tested on 21.50.4: a fresh Short with the ping
+// dropped never showed up in History, one without did). Side effect: the view is not
+// counted for the creator. YTXShortsPingBlock: 0 = off, 1 = drop the playback ping
+// (default), 2 = also drop the watchtime pings.
+static NSInteger XShortsBlockMode(void) {
+    id v = [[NSUserDefaults standardUserDefaults] objectForKey:@"YTXShortsPingBlock"];
+    return v ? [v integerValue] : 1;
+}
+static BOOL XDropShortsPing(NSURLComponents *c) {
+    NSInteger mode = XShortsBlockMode();
+    if (mode <= 0 || !c) return NO;
+    NSString *path = c.path ?: @"";
+    BOOL playback = [path hasSuffix:@"/api/stats/playback"], watchtime = [path hasSuffix:@"/api/stats/watchtime"];
+    if (!playback && !(watchtime && mode >= 2)) return NO;
+    for (NSURLQueryItem *q in c.queryItems)
+        if ([q.name isEqualToString:@"el"]) return [q.value isEqualToString:@"shortspage"];
+    return NO;
+}
+
+%hook YTVSS2Controller
+- (void)performSignedHTTPRequestWithComponents:(NSURLComponents *)c vssPingScenario:(int)scenario {
+    if (XDropShortsPing(c)) { XLog(@"dropped %@", c.path); return; }
+    XLog(@"sent %@ %@", c.path, [c.query containsString:@"el=shortspage"] ? @"short" : @"video");
+    %orig;
+}
+%end
+
+%hook YTVSS2PlaybackPingController
+- (void)performSignedHTTPRequestWithComponents:(NSURLComponents *)c {
+    if (XDropShortsPing(c)) { XLog(@"dropped %@", c.path); return; }
+    %orig;
+}
+%end
+
