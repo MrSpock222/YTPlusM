@@ -182,7 +182,7 @@ permissions:
 jobs:
   build-tweaks:
     name: Build Tweaks (GitHub macOS)
-    if: ${{ ((inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute) || !((inputs.ipa_on == 'meine Server' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) || (inputs.ipa_on == 'mein Mac' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)))) }}
+    # always runs: YTPlusExtras (tweaks/YTPlusExtras) is built for every build
     uses: ./.github/workflows/_build_tweaks.yml
     with:
       enable_youpip: ${{ inputs.enable_youpip }}
@@ -205,6 +205,7 @@ jobs:
       enable_youmute: ${{ inputs.enable_youmute }}
       enable_ytlocalqueue: ${{ inputs.enable_ytlocalqueue }}
       enable_ytgifbar: ${{ inputs.enable_ytgifbar }}
+      enable_ytplusextras: true
       tweak_version: ""
       runs_on: ${{ (inputs.tweaks_on == 'mein Mac' && (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)) && '["self-hosted","macOS","ytplusm-mac"]' || '"macos-latest"' }}
 
