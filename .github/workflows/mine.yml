@@ -237,8 +237,8 @@ jobs:
           if [ "${{ inputs.enable_VolumeBoostYT }}" = "true" ]; then wget "https://files.catbox.moe/obp5m6.deb" --no-verbose -O volumeboostyt.deb; fi
           if [ "${{ inputs.enable_ytgifbar }}" = "true" ]; then wget "https://files.catbox.moe/ot36b9.deb" --no-verbose -O ytgifbar.deb; fi
           rm -rf ose && git clone --quiet -n --depth=1 --filter=tree:0 https://github.com/BillyCurtis/OpenYouTubeSafariExtension ose
-          (cd ose && git sparse-checkout set --no-cone OpenYoutubeSafariExtension.appex && git checkout --quiet)
-          mv ose/*.appex . && rm -rf ose
+          (cd ose && git sparse-checkout set --no-cone OpenYouTubeSafariExtension.appex && git checkout --quiet)
+          mv ose/OpenYouTubeSafariExtension.appex . && rm -rf ose
 
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
@@ -292,9 +292,9 @@ jobs:
 
       - name: Inject tweaks into IPA
         run: |
-          tweaks="ytplus.deb OpenYoutubeSafariExtension.appex"
-          for f in *.deb; do
-            [ -f "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
+          tweaks="ytplus.deb"
+          for f in *.appex *.deb; do
+            [ -e "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
           done
           echo "Injecting: $tweaks"
           "$HOME/.local/bin/cyan" -i youtube.ipa -o "MaxTubeMine_${{ env.YT_VERSION }}_${{ env.TWEAK_VERSION }}.ipa" -uwef $tweaks -n "${{ inputs.display_name }}" -b "${{ inputs.bundle_id }}"
