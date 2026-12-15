@@ -113,12 +113,24 @@ on:
         required: false
         default: ""
 
+      runs_on:
+        description: "JSON for runs-on, e.g. '\"macos-latest\"' or '[\"self-hosted\",\"macOS\",\"ytplusm-mac\"]'"
+        type: string
+        required: false
+        default: '"macos-latest"'
+
 jobs:
   build-tweaks:
     name: Build Tweaks
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
 
     steps:
+      - name: Clean workspace (own Mac)
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          echo "::notice::Runner: $RUNNER_NAME ($RUNNER_OS, self-hosted)"
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
       - name: Check for conflicting inputs
         run: |
           if [[ "${{ inputs.enable_ytpf }}" == "true" && "${{ inputs.enable_ytpfBETA }}" == "true" ]]; then
@@ -436,3 +448,8 @@ jobs:
             *.appex
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Clean workspace after build (own Mac)
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +

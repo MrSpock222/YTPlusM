@@ -2,8 +2,7 @@ name: Create MaxTube app with MY YouTube Plus
 
 # Wie "Create YouTube Plus or MaxTube app", aber statt der gepatchten
 # YouTube-Plus-.deb aus MaxTube wird die eigene Build genommen:
-# Asset "ytplus_mine.deb" im Entwurfs-Release mit dem Tag "my-ytplus"
-# (oder die optionale deb_url).
+# Asset "ytplus_mine.deb" im Entwurfs-Release mit dem Tag "my-ytplus".
 # Neue Version hochladen:
 #   gh release upload my-ytplus /pfad/zur.deb#ytplus_mine.deb --clobber -R MrSpock222/YTPlusM
 #
@@ -11,6 +10,8 @@ name: Create MaxTube app with MY YouTube Plus
 # Linux) gebaut, nur wenn der Repo-Besitzer per Knopfdruck startet. Tweaks, die
 # mit Theos kompiliert werden muessen, baut vorher ein Job auf GitHub macOS;
 # deren .debs werden dann auf dem eigenen Server uebernommen.
+# Schalter use_my_mac: Theos-Tweaks statt auf GitHub macOS auf dem eigenen Mac
+# (self-hosted Runner, Label "ytplusm-mac") bauen; nur fuer den Repo-Besitzer.
 # Nur workflow_dispatch: Pull Requests starten diesen Workflow nie.
 
 on:
@@ -150,11 +151,11 @@ on:
         required: true
         type: string
 
-      deb_url:
-        description: "Optional: URL to another own YouTube Plus .deb (empty = ytplus_mine.deb from release my-ytplus)"
-        default: ""
-        required: false
-        type: string
+      use_my_mac:
+        description: "Theos-Tweaks auf MEINEM Mac bauen (statt GitHub macOS)"
+        type: boolean
+        required: true
+        default: false
 
       display_name:
         description: "App Name (Optional)"
@@ -202,6 +203,7 @@ jobs:
       enable_ytlocalqueue: ${{ inputs.enable_ytlocalqueue }}
       enable_ytgifbar: ${{ inputs.enable_ytgifbar }}
       tweak_version: ""
+      runs_on: ${{ (inputs.use_my_mac && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) && '["self-hosted","macOS","ytplusm-mac"]' || '"macos-latest"' }}
 
   package:
     name: Package IPA (my YouTube Plus)
@@ -244,19 +246,14 @@ jobs:
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: runner,bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_ytgifbar
+          exclude_inputs: runner,bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_ytgifbar,use_my_mac
 
       - name: Get my YouTube Plus .deb
         env:
           GH_TOKEN: ${{ github.token }}
-          DEB_URL: ${{ inputs.deb_url }}
         run: |
           rm -f ytplus.deb
-          if [ -n "$DEB_URL" ]; then
-            wget "$DEB_URL" --no-verbose -O ytplus.deb
-          else
-            gh release download my-ytplus -R "${{ github.repository }}" -p ytplus_mine.deb -O ytplus.deb
-          fi
+          gh release download my-ytplus -R "${{ github.repository }}" -p ytplus_mine.deb -O ytplus.deb
           file_type=$(file --mime-type -b ytplus.deb)
           if [[ "$file_type" != "application/vnd.debian.binary-package" ]]; then
             echo "::error::My YouTube Plus .deb is not a valid DEB file. Detected type: $file_type."
