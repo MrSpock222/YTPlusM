@@ -6,11 +6,23 @@ name: Create MaxTube app with MY YouTube Plus
 # (oder die optionale deb_url).
 # Neue Version hochladen:
 #   gh release upload my-ytplus /pfad/zur.deb#ytplus_mine.deb --clobber -R MrSpock222/YTPlusM
-#   (vorher die Datei in ytplus_mine.deb umbenennen bzw. kopieren)
+#
+# Runner: "eigene Server" = self-hosted Runner mit Label "ytplusm" (Linux),
+# nur wenn der Repo-Besitzer per Knopfdruck startet und keine Tweaks gewaehlt
+# sind, die mit Theos kompiliert werden muessen. Sonst GitHub macOS.
+# Nur workflow_dispatch: Pull Requests starten diesen Workflow nie.
 
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "Runner: eigene Server (Linux) oder GitHub macOS (Theos-Tweaks laufen immer auf macOS)"
+        type: choice
+        options:
+          - eigene Server
+          - GitHub macOS
+        default: eigene Server
+
       enable_youpip:
         description: "Integrate YouPiP"
         type: boolean
@@ -159,9 +171,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build-tweaks:
-    name: Build Tweaks
+    name: Build Tweaks (GitHub macOS)
+    if: ${{ !(inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && !(inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)) }}
     uses: ./.github/workflows/_build_tweaks.yml
     with:
       enable_youpip: ${{ inputs.enable_youpip }}
@@ -188,25 +204,46 @@ jobs:
 
   package:
     name: Package IPA (my YouTube Plus)
-    runs-on: macos-latest
     needs: build-tweaks
+    if: ${{ always() && (needs.build-tweaks.result == 'success' || (needs.build-tweaks.result == 'skipped' && (inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && !(inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)))) }}
+    runs-on: ${{ (inputs.runner == 'eigene Server' && github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner && !(inputs.enable_youpip || inputs.enable_ytuhd || inputs.enable_yq || inputs.enable_ryd || inputs.enable_ytabc || inputs.enable_demc || inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute)) && fromJSON('["self-hosted","Linux","ytplusm"]') || 'macos-latest' }}
+    timeout-minutes: 60
     permissions:
       contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
+        with:
+          clean: true
 
-      - name: Download built debs
+      - name: Runner info
+        run: |
+          echo "::notice::Runner: $RUNNER_NAME ($RUNNER_OS, $RUNNER_ENVIRONMENT)"
+
+      - name: Download built debs (macOS build)
+        if: ${{ needs.build-tweaks.result == 'success' }}
         uses: actions/download-artifact@v8
         with:
           name: built-debs
           path: ${{ github.workspace }}
 
+      - name: Download prebuilt tweaks (own server)
+        if: ${{ needs.build-tweaks.result == 'skipped' }}
+        run: |
+          wget "https://files.catbox.moe/qqhvsg.deb" --no-verbose -O maxtubesections.deb
+          wget "https://files.catbox.moe/tlaxxn.deb" --no-verbose -O maxtubeinfos.deb
+          if [ "${{ inputs.enable_ytlocalqueue }}" = "true" ]; then wget "https://files.catbox.moe/3t8zb2.deb" --no-verbose -O ytlocalqueue.deb; fi
+          if [ "${{ inputs.enable_VolumeBoostYT }}" = "true" ]; then wget "https://files.catbox.moe/obp5m6.deb" --no-verbose -O volumeboostyt.deb; fi
+          if [ "${{ inputs.enable_ytgifbar }}" = "true" ]; then wget "https://files.catbox.moe/ot36b9.deb" --no-verbose -O ytgifbar.deb; fi
+          rm -rf ose && git clone --quiet -n --depth=1 --filter=tree:0 https://github.com/BillyCurtis/OpenYouTubeSafariExtension ose
+          (cd ose && git sparse-checkout set --no-cone OpenYoutubeSafariExtension.appex && git checkout --quiet)
+          mv ose/*.appex . && rm -rf ose
+
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_ytgifbar
+          exclude_inputs: runner,bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_ytgifbar
 
       - name: Get my YouTube Plus .deb
         env:
@@ -225,10 +262,13 @@ jobs:
             exit 1
           fi
           ctrl=$(ar t ytplus.deb | grep '^control\.tar')
-          version=$(ar p ytplus.deb "$ctrl" | tar -xOf - ./control 2>/dev/null | awk -F': ' '/^Version:/{print $2}')
-          package=$(ar p ytplus.deb "$ctrl" | tar -xOf - ./control 2>/dev/null | awk -F': ' '/^Package:/{print $2}')
+          ar p ytplus.deb "$ctrl" > ytplus-control.tar
+          control=$(tar -xOf ytplus-control.tar ./control 2>/dev/null || tar -xOf ytplus-control.tar control)
+          rm -f ytplus-control.tar
+          version=$(echo "$control" | awk -F': ' '/^Version:/{print $2}')
+          package=$(echo "$control" | awk -F': ' '/^Package:/{print $2}')
           echo "::notice::Using my YouTube Plus: $package $version (sha256 $(shasum -a 256 ytplus.deb | cut -d' ' -f1))"
-          echo "TWEAK_VERSION=${version:-mine}" >> $GITHUB_ENV
+          echo "TWEAK_VERSION=${version:-mine}" >> "$GITHUB_ENV"
 
       - name: Download and validate IPA
         run: |
@@ -242,10 +282,13 @@ jobs:
       - name: Get YouTube Version
         run: |
           unzip -q youtube.ipa -d ytextracted
-          echo "YT_VERSION=$(grep -A 1 '<key>CFBundleVersion</key>' ytextracted/Payload/YouTube.app/Info.plist | grep '<string>' | awk -F'[><]' '{print $3}')" >> $GITHUB_ENV
+          echo "YT_VERSION=$(grep -A 1 '<key>CFBundleVersion</key>' ytextracted/Payload/YouTube.app/Info.plist | grep '<string>' | awk -F'[><]' '{print $3}')" >> "$GITHUB_ENV"
+          rm -rf ytextracted
 
       - name: Install cyan
-        run: pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+        run: |
+          pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Inject tweaks into IPA
         run: |
@@ -254,7 +297,7 @@ jobs:
             [ -f "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
           done
           echo "Injecting: $tweaks"
-          cyan -i youtube.ipa -o MaxTubeMine_${{ env.YT_VERSION }}_${{ env.TWEAK_VERSION }}.ipa -uwef $tweaks -n "${{ inputs.display_name }}" -b ${{ inputs.bundle_id }}
+          "$HOME/.local/bin/cyan" -i youtube.ipa -o "MaxTubeMine_${{ env.YT_VERSION }}_${{ env.TWEAK_VERSION }}.ipa" -uwef $tweaks -n "${{ inputs.display_name }}" -b "${{ inputs.bundle_id }}"
 
       - name: Prepare Release Notes
         run: |
@@ -272,4 +315,9 @@ jobs:
 
       - name: Output Release URL
         run: |
-          echo "::notice::🚀Build completed! Release available at: https://github.com/${{ github.repository }}/releases"
+          echo "::notice::Build completed! Release available at: https://github.com/${{ github.repository }}/releases"
+
+      - name: Clean workspace (own server)
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
