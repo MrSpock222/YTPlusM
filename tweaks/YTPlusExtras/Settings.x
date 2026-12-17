@@ -8,18 +8,25 @@ static const NSInteger XSection = 'ytpx';
 @interface YTSettingsSectionItem : NSObject
 + (instancetype)itemWithTitle:(NSString *)title titleDescription:(NSString *)desc accessibilityIdentifier:(NSString *)axid detailTextBlock:(id)detail selectBlock:(BOOL (^)(id cell, NSUInteger arg))select;
 + (instancetype)switchItemWithTitle:(NSString *)title titleDescription:(NSString *)desc accessibilityIdentifier:(NSString *)axid switchOn:(BOOL)on switchBlock:(BOOL (^)(id cell, BOOL enabled))block settingItemId:(int)itemId;
++ (instancetype)checkmarkItemWithTitle:(NSString *)title titleDescription:(NSString *)desc selectBlock:(BOOL (^)(id cell, NSUInteger arg))select;
+@end
+@interface YTSettingsPickerViewController : UIViewController
+- (instancetype)initWithNavTitle:(NSString *)title pickerSectionTitle:(NSString *)sectionTitle rows:(NSArray *)rows selectedItemIndex:(NSUInteger)index parentResponder:(id)responder;
 @end
 @interface YTIIcon : NSObject
 @property (nonatomic, assign) int iconType;
 @end
 @interface YTSettingsViewController : UIViewController
 - (void)setSectionItems:(NSMutableArray *)items forCategory:(NSInteger)category title:(NSString *)title icon:(YTIIcon *)icon titleDescription:(NSString *)desc headerHidden:(BOOL)hidden;
+- (void)pushViewController:(UIViewController *)controller;
+- (void)reloadData;
 @end
 @interface YTSettingsGroupData : NSObject
 @property (nonatomic, assign) NSInteger type;
 + (NSMutableArray <NSNumber *> *)tweaks;
 @end
 @interface YTSettingsSectionItemManager : NSObject
+- (id)parentResponder;
 - (void)updateYTPlusExtrasSectionWithEntry:(id)entry;
 @end
 
@@ -30,6 +37,38 @@ static BOOL XBool(NSString *key) {
     id v = [[NSUserDefaults standardUserDefaults] objectForKey:key];
     return v ? [v boolValue] : YES;
 }
+static NSInteger XInt(NSString *key, NSInteger fallback) {
+    id v = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+    return v ? [v integerValue] : fallback;
+}
+
+// A row that shows the current choice and opens YouTube's own picker with one checkmark row per choice.
+static YTSettingsSectionItem *XPickerItem(YTSettingsSectionItemManager *manager, YTSettingsViewController *controller, NSString *title, NSString *desc,
+                                          NSString *key, NSInteger fallback, NSArray <NSString *> *names, NSArray <NSNumber *> *values) {
+    Class Item = %c(YTSettingsSectionItem);
+    return [Item itemWithTitle:title titleDescription:desc accessibilityIdentifier:nil
+        detailTextBlock:^NSString *{
+            NSUInteger i = [values indexOfObject:@(XInt(key, fallback))];
+            return i == NSNotFound ? @"" : names[i];
+        }
+        selectBlock:^BOOL (id cell, NSUInteger arg) {
+            NSMutableArray *rows = [NSMutableArray array];
+            for (NSUInteger i = 0; i < names.count; i++) {
+                NSInteger value = values[i].integerValue;
+                [rows addObject:[Item checkmarkItemWithTitle:names[i] titleDescription:nil selectBlock:^BOOL (id c, NSUInteger a) {
+                    [[NSUserDefaults standardUserDefaults] setInteger:value forKey:key];
+                    [controller reloadData];
+                    return YES;
+                }]];
+            }
+            NSUInteger selected = [values indexOfObject:@(XInt(key, fallback))];
+            YTSettingsPickerViewController *picker = [[%c(YTSettingsPickerViewController) alloc] initWithNavTitle:title pickerSectionTitle:nil rows:rows
+                selectedItemIndex:(selected == NSNotFound ? 0 : selected) parentResponder:[manager parentResponder]];
+            [controller pushViewController:picker];
+            return YES;
+        }];
+}
+
 static BOOL XHasGroupSettings(void) { return class_getClassMethod(objc_getClass("YTSettingsGroupData"), @selector(tweaks)) != NULL; }
 
 %hook YTSettingsGroupData
@@ -79,6 +118,17 @@ static BOOL XHasGroupSettings(void) { return class_getClassMethod(objc_getClass(
         settingItemId:0]];
 
     YTSettingsViewController *controller = [self valueForKey:@"_settingsViewControllerDelegate"];
+
+    NSArray *sideNames = @[T(@"Off", @"Aus"), T(@"Brightness", @"Helligkeit"), T(@"Volume", @"Lautstärke")];
+    NSArray *sideValues = @[@0, @1, @2];
+    NSString *sideDesc = T(@"Swipe up or down at the edge of the player. Turn off the side gestures of YouTube Plus so they do not react twice.",
+                           @"Am Rand des Players hoch- oder runterwischen. Die Seitengesten von YouTube Plus dabei aus lassen, sonst reagieren beide.");
+    [items addObject:XPickerItem(self, controller, T(@"Left side gesture", @"Seitengeste links"), sideDesc, @"YTXGestureLeft", 1, sideNames, sideValues)];
+    [items addObject:XPickerItem(self, controller, T(@"Right side gesture", @"Seitengeste rechts"), nil, @"YTXGestureRight", 2, sideNames, sideValues)];
+    [items addObject:XPickerItem(self, controller, T(@"Side gesture zone", @"Breite der Wischzone"),
+        T(@"Width of each side zone, measured on the player.", @"Breite jeder Randzone, gemessen am Player."), @"YTXGestureZone", 20,
+        @[T(@"Narrow (12 %)", @"Schmal (12 %)"), T(@"Medium (20 %)", @"Mittel (20 %)"), T(@"Wide (30 %)", @"Breit (30 %)")], @[@12, @20, @30])];
+
     YTIIcon *icon = [%c(YTIIcon) new];
     icon.iconType = 530; // YT_TUNE
     [controller setSectionItems:items forCategory:XSection title:@"YTPlusExtras" icon:icon titleDescription:nil headerHidden:NO];
