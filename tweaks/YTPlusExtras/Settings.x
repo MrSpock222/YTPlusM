@@ -48,8 +48,9 @@ static YTSettingsSectionItem *XPickerItem(YTSettingsSectionItemManager *manager,
     Class Item = %c(YTSettingsSectionItem);
     return [Item itemWithTitle:title titleDescription:desc accessibilityIdentifier:nil
         detailTextBlock:^NSString *{
-            NSUInteger i = [values indexOfObject:@(XInt(key, fallback))];
-            return i == NSNotFound ? @"" : names[i];
+            NSInteger current = XInt(key, fallback);
+            NSUInteger i = [values indexOfObject:@(current)];
+            return i == NSNotFound ? @(current).stringValue : names[i];
         }
         selectBlock:^BOOL (id cell, NSUInteger arg) {
             NSMutableArray *rows = [NSMutableArray array];
@@ -125,9 +126,14 @@ static BOOL XHasGroupSettings(void) { return class_getClassMethod(objc_getClass(
                            @"Am Rand des Players hoch- oder runterwischen. Die Seitengesten von YouTube Plus dabei aus lassen, sonst reagieren beide.");
     [items addObject:XPickerItem(self, controller, T(@"Left side gesture", @"Seitengeste links"), sideDesc, @"YTXGestureLeft", 1, sideNames, sideValues)];
     [items addObject:XPickerItem(self, controller, T(@"Right side gesture", @"Seitengeste rechts"), nil, @"YTXGestureRight", 2, sideNames, sideValues)];
+    NSMutableArray *zoneNames = [NSMutableArray array], *zoneValues = [NSMutableArray array];
+    for (NSInteger percent = 5; percent <= 40; percent += 5) {
+        [zoneValues addObject:@(percent)];
+        [zoneNames addObject:percent == 20 ? [NSString stringWithFormat:@"%ld %% (%@)", (long)percent, T(@"default", @"Standard")]
+                                           : [NSString stringWithFormat:@"%ld %%", (long)percent]];
+    }
     [items addObject:XPickerItem(self, controller, T(@"Side gesture zone", @"Breite der Wischzone"),
-        T(@"Width of each side zone, measured on the player.", @"Breite jeder Randzone, gemessen am Player."), @"YTXGestureZone", 20,
-        @[T(@"Narrow (12 %)", @"Schmal (12 %)"), T(@"Medium (20 %)", @"Mittel (20 %)"), T(@"Wide (30 %)", @"Breit (30 %)")], @[@12, @20, @30])];
+        T(@"Width of each side zone in percent of the player.", @"Breite jeder Randzone in Prozent der Player-Breite."), @"YTXGestureZone", 20, zoneNames, zoneValues)];
 
     YTIIcon *icon = [%c(YTIIcon) new];
     icon.iconType = 530; // YT_TUNE

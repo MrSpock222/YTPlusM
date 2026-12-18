@@ -14,7 +14,7 @@
 //    middle of the player behaves exactly as before.
 //  - Volume through a hidden MPVolumeView slider, brightness through the window's screen.
 // Settings (NSUserDefaults): YTXGestureLeft / YTXGestureRight (0 off, 1 brightness,
-// 2 volume; default 1 / 2), YTXGestureZone (zone width in percent of the player, default 20).
+// 2 volume; default 1 / 2), YTXGestureZone (zone width in percent of the player, 5-40, default 20).
 #import <UIKit/UIKit.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <MediaPlayer/MediaPlayer.h>
